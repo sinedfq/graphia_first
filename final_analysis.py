@@ -10,7 +10,7 @@ from pathlib import Path
 DATASETS = {
     "Естественные": "bossbase",
     "Медицинские": "medical_bmp",
-    "Иные": "bossbase_other"
+    "Иные": "bossbase_texture"
 }
 MESSAGE_PATH = "message.txt"
 SAMPLE_COUNT = 5  # количество изображений для анализа из каждого набора
@@ -42,6 +42,30 @@ def calculate_metrics(orig, stego):
     psnr = 20 * math.log10(255 / math.sqrt(mse)) if mse else float('inf')
     ssim_val = ssim(orig, stego, data_range=255)
     return psnr, mse, ssim_val
+
+def visualize_bitplanes_after_embedding(orig_img, stego_img, fname, dataset_name, k, output_dir):
+    """Визуализация битовых плоскостей ДО и ПОСЛЕ внедрения (для сравнения)"""
+    fig, axes = plt.subplots(2, 8, figsize=(20, 5))
+    fig.suptitle(f'Битовые плоскости до и после внедрения (k={k}): {dataset_name} / {fname}', fontsize=14)
+
+    for bit_pos in range(1, 9):
+        # До внедрения
+        plane_orig = extract_bitplane(orig_img, bit_pos)
+        axes[0, bit_pos-1].imshow(plane_orig, cmap='gray', vmin=0, vmax=255)
+        axes[0, bit_pos-1].set_title(f'Бит {bit_pos}\n(до)', fontsize=9)
+        axes[0, bit_pos-1].axis('off')
+        
+        # После внедрения
+        plane_stego = extract_bitplane(stego_img, bit_pos)
+        axes[1, bit_pos-1].imshow(plane_stego, cmap='gray', vmin=0, vmax=255)
+        color = 'red' if bit_pos == k else 'black'
+        axes[1, bit_pos-1].set_title(f'Бит {bit_pos}\n(после)', fontsize=9, color=color)
+        axes[1, bit_pos-1].axis('off')
+
+    plt.tight_layout()
+    plt.savefig(f"{output_dir}/{dataset_name}_{fname}_bitplanes_k{k}_after.png", dpi=120, bbox_inches='tight')
+    plt.close()
+    print(f"    ✓ Битовые плоскости после внедрения (k={k}) сохранены")
 
 
 def visualize_bitplanes(img, fname, dataset_name, output_dir):
@@ -86,13 +110,13 @@ def plot_histograms(orig, stego, fname, k, dataset_name, output_dir):
 
 
 def analyze_single_image(img_path, fname, dataset_name, message_bits, output_dir):
-    """Анализ одного изображения: пункты (a-e)"""
+    """Анализ одного изображения: пункты (a-e) + визуализация после внедрения"""
     img = cv2.imread(img_path, cv2.IMREAD_GRAYSCALE)
     if img is None:
         print(f"  ✗ Ошибка загрузки: {fname}")
         return None
 
-    # (a) Визуализация битовых плоскостей
+    # (a) Визуализация битовых плоскостей ДО внедрения
     visualize_bitplanes(img, fname, dataset_name, output_dir)
 
     results = []
@@ -105,6 +129,9 @@ def analyze_single_image(img_path, fname, dataset_name, message_bits, output_dir
 
         # (d) Гистограммы
         plot_histograms(img, stego_img, fname, k, dataset_name, output_dir)
+
+        # НОВОЕ: Визуализация битовых плоскостей ПОСЛЕ внедрения
+        visualize_bitplanes_after_embedding(img, stego_img, fname, dataset_name, k, output_dir)
 
         # Сохранение стего-изображения
         cv2.imwrite(f"{output_dir}/{dataset_name}_{fname}_k{k}.bmp", stego_img)
