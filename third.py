@@ -657,17 +657,29 @@ def run_research():
         if psnr_list:
             mean_psnr = np.mean(psnr_list)
             ci = rdh.confidence_interval(psnr_list)
+            
+            # 🔽 ДОБАВЛЕНО: статистика по ёмкости
+            max_capacity = max(cap_list) if cap_list else 0
+            mean_capacity = np.mean(cap_list)
+            
             print(f"  📊 PSNR: {mean_psnr:.2f} dB (95% ДИ: [{ci[1]:.2f}, {ci[2]:.2f}])")
             print(f"  🔒 Обратимость: {success_count}/{len(psnr_list)} ({success_count/len(psnr_list)*100:.1f}%)")
-            print(f"  💾 Ср. емкость: {np.mean(cap_list):.0f} бит")
+            print(f"  💾 Ёмкость: ср. {mean_capacity:.0f} бит | макс. {max_capacity:.0f} бит")  # 🔽 ИЗМЕНЕНО
             print(f"  ❌ Провалено: {failed_count} файлов")
             if failed_count > 0:
                 print(f"  ⚠️ Ошибки: {', '.join(failed_files[:5])}{'...' if len(failed_files) > 5 else ''}")
 
             results[ds_name] = {
-                'psnr': psnr_list, 'capacity': cap_list, 'success': success_count,
-                'total': len(files), 'reversible': success_count, 'failed': failed_count,
-                'failed_files': failed_files, 'images': processed_images
+                'psnr': psnr_list, 
+                'capacity': cap_list, 
+                'success': success_count,
+                'total': len(files), 
+                'reversible': success_count, 
+                'failed': failed_count,
+                'failed_files': failed_files, 
+                'images': processed_images,
+                'max_capacity': max_capacity,  # 🔽 ДОБАВЛЕНО
+                'mean_capacity': mean_capacity  # 🔽 ДОБАВЛЕНО
             }
         else:
             print(f"  ❌ Ни одно изображение не обработано")
@@ -712,6 +724,17 @@ def run_research():
     with open(report_path, 'w', encoding='utf-8') as f:
         f.write("ОТЧЁТ: Обратимая стеганография (Histogram Shifting) — ФИНАЛЬНАЯ ВЕРСИЯ\n")
         f.write("="*70 + "\n\n")
+        
+        # 🔽 ДОБАВЛЕНО: сводная таблица по максимальной ёмкости
+        f.write("📋 СВОДКА ПО МАКСИМАЛЬНОЙ ЁМКОСТИ НАБОРОВ:\n")
+        f.write("-"*50 + "\n")
+        for ds in results:
+            if results[ds]['capacity']:
+                max_cap = results[ds]['max_capacity']
+                mean_cap = results[ds]['mean_capacity']
+                f.write(f"{ds:20s} | макс: {max_cap:8.0f} бит | ср: {mean_cap:8.0f} бит\n")
+        f.write("-"*50 + "\n\n")
+        
         for ds in results:
             f.write(f"Набор: {ds}\n")
             f.write(f"  Всего: {results[ds]['total']}\n")
@@ -723,7 +746,7 @@ def run_research():
                 f.write(f"  PSNR: ср. {np.mean(results[ds]['psnr']):.4f} ± {np.std(results[ds]['psnr']):.4f} dB\n")
                 ci = ReversibleWatermark.confidence_interval(results[ds]['psnr'])
                 f.write(f"  95% ДИ: [{ci[1]:.4f}, {ci[2]:.4f}]\n")
-                f.write(f"  Ёмкость: ср. {np.mean(results[ds]['capacity']):.1f} бит\n")
+                f.write(f"  Ёмкость: ср. {np.mean(results[ds]['capacity']):.1f} бит | макс. {results[ds]['max_capacity']:.1f} бит\n")  # 🔽 ИЗМЕНЕНО
             f.write("\n")
     print(f"✅ Исследование завершено!")
     print(f"📄 Отчёт: {report_path}")

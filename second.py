@@ -586,7 +586,9 @@ def run_research_part():
         # Инициализация результатов для набора
         results[dataset_name] = {
             'lsb_50': [], 'lsb_100': [],
-            'adapt_50': [], 'adapt_100': []
+            'adapt_50': [], 'adapt_100': [],
+            'capacity_lsb_50': [], 'capacity_lsb_100': [],  # 🔽 ДОБАВЛЕНО
+            'capacity_adapt_50': [], 'capacity_adapt_100': []  # 🔽 ДОБАВЛЕНО
         }
         
         sample_images = []
@@ -616,28 +618,31 @@ def run_research_part():
                 )
                 psnr_lsb_50 = watermark.calculate_psnr(img_gray, stego_lsb_50)
                 results[dataset_name]['lsb_50'].append(psnr_lsb_50)
-                
+                results[dataset_name]['capacity_lsb_50'].append(n_lsb_50)  # 🔽 ДОБАВЛЕНО
+
                 # ===== LSB: 100% заполнения =====
                 stego_lsb_100, n_lsb_100 = watermark.embed_lsb(
                     img.copy(), wm_100, secret_key="research", max_fill_ratio=1.0
                 )
                 psnr_lsb_100 = watermark.calculate_psnr(img_gray, stego_lsb_100)
                 results[dataset_name]['lsb_100'].append(psnr_lsb_100)
-                
+                results[dataset_name]['capacity_lsb_100'].append(n_lsb_100)  # 🔽 ДОБАВЛЕНО
+
                 # ===== Адаптивный: 50% заполнения =====
                 stego_adapt_50, n_adapt_50, adapt_map = watermark.embed_adaptive(
                     img.copy(), wm_50, variant=1, block_size=32, max_fill_ratio=0.5
                 )
                 psnr_adapt_50 = watermark.calculate_psnr(img_gray, stego_adapt_50)
                 results[dataset_name]['adapt_50'].append(psnr_adapt_50)
-                
+                results[dataset_name]['capacity_adapt_50'].append(n_adapt_50)  # 🔽 ДОБАВЛЕНО
+
                 # ===== Адаптивный: 100% заполнения =====
                 stego_adapt_100, n_adapt_100, _ = watermark.embed_adaptive(
                     img.copy(), wm_100, variant=1, block_size=32, max_fill_ratio=1.0
                 )
                 psnr_adapt_100 = watermark.calculate_psnr(img_gray, stego_adapt_100)
                 results[dataset_name]['adapt_100'].append(psnr_adapt_100)
-                
+                results[dataset_name]['capacity_adapt_100'].append(n_adapt_100)  # 🔽 ДОБАВЛЕНО
                 # Сохраняем примеры для первого изображения
                 if idx == 1:
                     sample_images.append({
@@ -666,13 +671,21 @@ def run_research_part():
                 import traceback
                 traceback.print_exc()
                 continue
-        
         # Статистика по набору
-        for key in results[dataset_name]:
+        for key in ['lsb_50', 'lsb_100', 'adapt_50', 'adapt_100']:
             if results[dataset_name][key]:
                 mean = np.mean(results[dataset_name][key])
                 std = np.std(results[dataset_name][key], ddof=1)
                 print(f"  📊 {key}: средний PSNR = {mean:.2f} ± {std:.2f} dB")
+
+        print(f"  💾 Ёмкость внедрения:")
+        for label, cap_key in [('LSB 50%', 'capacity_lsb_50'), ('LSB 100%', 'capacity_lsb_100'),
+                            ('Adapt 50%', 'capacity_adapt_50'), ('Adapt 100%', 'capacity_adapt_100')]:
+            caps = results[dataset_name].get(cap_key, [])
+            if caps:
+                max_cap = max(caps)
+                mean_cap = np.mean(caps)
+                print(f"     {label:12s} | макс: {max_cap:8.0f} бит | ср: {mean_cap:8.0f} бит")
     
     # 🔧 Проверка данных
     valid_datasets = [ds for ds in DATASETS.keys() if results.get(ds) and results[ds]['lsb_50']]
@@ -904,7 +917,23 @@ def run_research_part():
                 f.write(f"   → Адаптивный метод устойчивее к увеличению нагрузки ✅\n")
             else:
                 f.write(f"   → LSB метод показал меньшую деградацию ✅\n")
-    
+
+        f.write("\n📋 СВОДКА ПО МАКСИМАЛЬНОЙ ЁМКОСТИ НАБОРОВ:\n")
+        f.write("-"*75 + "\n")
+        f.write(f"{'Набор':20s} | {'Метод':12s} | {'Заполнение':10s} | {'Макс. бит':>10s} | {'Ср. бит':>10s}\n")
+        f.write("-"*75 + "\n")
+        
+        for ds_name in valid_datasets:
+            for label, cap_key in [('LSB', 'capacity_lsb_50'), ('LSB', 'capacity_lsb_100'),
+                                ('Adapt', 'capacity_adapt_50'), ('Adapt', 'capacity_adapt_100')]:
+                caps = results[ds_name].get(cap_key, [])
+                if caps:
+                    fill = '50%' if '50' in cap_key else '100%'
+                    max_cap = max(caps)
+                    mean_cap = np.mean(caps)
+                    f.write(f"{ds_name:20s} | {label:12s} | {fill:10s} | {max_cap:10.0f} | {mean_cap:10.0f}\n")
+        f.write("-"*75 + "\n\n")
+
     print(f"\n✅ Исследовательская часть завершена!")
     print(f"📄 Отчёт: {output_file}")
     print(f"📁 Графики: {plots_dir}/")
